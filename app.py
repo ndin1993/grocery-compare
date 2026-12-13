@@ -11,32 +11,44 @@ class GroceryQuery(BaseModel):
     items: List[str]
     min_rating: float = DEFAULT_MIN_RATING
 
-def fetch_platform_mock_or_live(platform: str, query: str) -> List[dict]:
-    sample_catalog = {
-        "zepto": [
-            {"brand": "Daawat", "name": "Daawat Sona Masoori Rice", "pack_size": "1 kg", "price": 78, "mrp": 95, "rating": 4.4, "in_stock": True},
-            {"brand": "India Gate", "name": "India Gate Sona Masoori Rice", "pack_size": "1 kg", "price": 84, "mrp": 105, "rating": 4.5, "in_stock": True},
-            {"brand": "Amul", "name": "Amul Pasteurised Butter", "pack_size": "100 g", "price": 60, "mrp": 62, "rating": 4.7, "in_stock": True},
-            {"brand": "Heritage", "name": "Heritage Cooking Butter", "pack_size": "100 g", "price": 56, "mrp": 60, "rating": 4.2, "in_stock": True},
-            {"brand": "Amul", "name": "Amul Pure Cow Ghee", "pack_size": "100 ml", "price": 75, "mrp": 80, "rating": 4.6, "in_stock": True},
-            {"brand": "GRB", "name": "GRB Pure Cow Ghee", "pack_size": "100 ml", "price": 79, "mrp": 85, "rating": 4.5, "in_stock": True},
-        ],
-        "bigbasket": [
-            {"brand": "bb Royal", "name": "bb Royal Sona Masoori Raw Rice", "pack_size": "1 kg", "price": 69, "mrp": 89, "rating": 4.1, "in_stock": True},
-            {"brand": "24 Mantra", "name": "24 Mantra Organic Sona Masoori Rice", "pack_size": "1 kg", "price": 98, "mrp": 115, "rating": 4.3, "in_stock": True},
-            {"brand": "Amul", "name": "Amul Pasteurised Butter", "pack_size": "100 g", "price": 58, "mrp": 62, "rating": 4.6, "in_stock": True},
-            {"brand": "Nandini", "name": "Nandini Pure Cow Ghee", "pack_size": "100 ml", "price": 70, "mrp": 75, "rating": 4.5, "in_stock": True},
-            {"brand": "Amul", "name": "Amul Cow Ghee", "pack_size": "100 ml", "price": 74, "mrp": 80, "rating": 4.6, "in_stock": True},
-        ]
+def fetch_zepto_items(query: str) -> List[dict]:
+    return []
+
+def fetch_blinkit_items(query: str) -> List[dict]:
+    return []
+
+def fetch_jiomart_items(query: str) -> List[dict]:
+    return []
+
+def fetch_bigbasket_items(query: str) -> List[dict]:
+    return []
+
+def fetch_instamart_items(query: str) -> List[dict]:
+    return []
+
+def fetch_platform_items(platform: str, query: str) -> List[dict]:
+    adapters = {
+        "zepto": fetch_zepto_items,
+        "blinkit": fetch_blinkit_items,
+        "jiomart": fetch_jiomart_items,
+        "bigbasket": fetch_bigbasket_items,
+        "instamart": fetch_instamart_items,
     }
-    keywords = [w for w in query.lower().split() if w not in ("1kg", "100", "gms", "g", "ml", "of")]
-    items = sample_catalog.get(platform, [])
-    return [i for i in items if any(k in i["name"].lower() for k in keywords)]
+    fetcher = adapters.get(platform)
+    if not fetcher:
+        return []
+    return fetcher(query)
 
 def calculate_final_bill(platform: str, item_subtotal: float) -> dict:
     rules = PLATFORM_FEES[platform]
+    if item_subtotal <= 0:
+        handling = 0.0
+    elif item_subtotal >= rules["min_order_for_handling"]:
+        handling = rules["handling"]
+    else:
+        handling = 0.0
+
     delivery = 0.0 if item_subtotal >= rules["free_delivery_above"] else rules["delivery"]
-    handling = rules["handling"] if item_subtotal > 0 else 0.0
     return {
         "items_subtotal": round(item_subtotal, 2),
         "handling_fee": handling,
@@ -53,7 +65,7 @@ def compare_groceries(payload: GroceryQuery):
         line_items = []
         subtotal = 0.0
         for raw_query in payload.items:
-            raw_matches = fetch_platform_mock_or_live(p, raw_query)
+            raw_matches = fetch_platform_items(p, raw_query)
             ranked_brands = filter_and_rank_options(raw_matches, raw_query, payload.min_rating)
             cheapest = ranked_brands[0] if ranked_brands else None
             if cheapest:
