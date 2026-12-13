@@ -134,4 +134,66 @@ def calculate_final_bill(platform: str, item_subtotal: float) -> dict:
     else:
         handling = 0.0
 
-    delivery = 0.0 if
+    delivery = 0.0 if item_subtotal >= rules["free_delivery_above"] else rules["delivery"]
+    return {
+        "items_subtotal": round(item_subtotal, 2),
+        "handling_fee": handling,
+        "delivery_fee": delivery,
+        "final_payable": round(item_subtotal + handling + delivery, 2),
+    }
+
+
+@app.post("/compare")
+def compare_groceries(payload: GroceryQuery):
+    platforms = ["zepto", "bigbasket", "blinkit", "jiomart", "instamart"]
+    results = {}
+
+    for p in platforms:
+        line_items = []
+        subtotal = 0.0
+        for raw_query in payload.items:
+            raw_matches = fetch_platform_items(p, raw_query)
+            ranked_brands = filter_and_rank_options(raw_matches, raw_query, payload.min_rating)
+            cheapest = ranked_brands[0] if ranked_brands else None
+            if cheapest:
+                subtotal += cheapest["price"]
+            line_items.append({
+                "query": raw_query,
+                "cheapest_selected": cheapest,
+                "all_qualifying_brands": ranked_brands,
+            })
+        results[p] = {
+            "items": line_items,
+            "bill": calculate_final_bill(p, subtotal),
+        }
+    return {"location": f"{LAT},{LON}", "min_rating": payload.min_rating, "platforms": results}
+
+
+@app.get("/", response_class=HTMLResponse)
+def mobile_ui():
+    return """
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Kondapur Basket Compare</title>
+      <style>
+        body { font-family: -apple-system, sans-serif; padding: 16px; max-width: 600px; margin: auto; }
+        textarea, input, button { width: 100%; padding: 10px; margin: 8px 0; font-size: 16px; box-sizing: border-box; }
+        button { background: #111; color: #fff; border: none; border-radius: 6px; font-weight: bold; }
+        .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-top: 12px; }
+      </style>
+    </head>
+    <body>
+      <h3>Basket Comparator (500084)</h3>
+      <label>Min Rating (default 4.0):</label>
+      <input id="rating" type="number" step="0.1" value="4.0" />
+      <label>Grocery List (one per line):</label>
+      <textarea id="list" rows="4">1kg sonamasuri rice
+100 gms butter
+100 gms cow ghee</textarea>
+      <button onclick="runCompare()">Compare Final Bills</button>
+      <div id="out"></div>
+      <script>
+        async function runCompare() {
+          const items
