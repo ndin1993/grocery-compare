@@ -36,7 +36,6 @@ def _extract_bb_record(prod: dict) -> dict | None:
         if isinstance(brand_obj, dict)
         else (str(brand_obj) if brand_obj else "Unknown")
     )
-
     name = prod.get("desc") or prod.get("name") or ""
     pack_size = str(prod.get("w") or "")
 
@@ -172,28 +171,51 @@ def compare_groceries(payload: GroceryQuery):
 @app.get("/", response_class=HTMLResponse)
 def mobile_ui():
     return """
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Kondapur Basket Compare</title>
-      <style>
-        body { font-family: -apple-system, sans-serif; padding: 16px; max-width: 600px; margin: auto; }
-        textarea, input, button { width: 100%; padding: 10px; margin: 8px 0; font-size: 16px; box-sizing: border-box; }
-        button { background: #111; color: #fff; border: none; border-radius: 6px; font-weight: bold; }
-        .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-top: 12px; }
-      </style>
-    </head>
-    <body>
-      <h3>Basket Comparator (500084)</h3>
-      <label>Min Rating (default 4.0):</label>
-      <input id="rating" type="number" step="0.1" value="4.0" />
-      <label>Grocery List (one per line):</label>
-      <textarea id="list" rows="4">1kg sonamasuri rice
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kondapur Basket Compare</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; padding: 16px; max-width: 600px; margin: auto; }
+    textarea, input, button { width: 100%; padding: 10px; margin: 8px 0; font-size: 16px; box-sizing: border-box; }
+    button { background: #111; color: #fff; border: none; border-radius: 6px; font-weight: bold; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h3>Basket Comparator (500084)</h3>
+  <label>Min Rating (default 4.0):</label>
+  <input id="rating" type="number" step="0.1" value="4.0" />
+  <label>Grocery List (one per line):</label>
+  <textarea id="list" rows="4">1kg sonamasuri rice
 100 gms butter
 100 gms cow ghee</textarea>
-      <button onclick="runCompare()">Compare Final Bills</button>
-      <div id="out"></div>
-      <script>
-        async function runCompare() {
-          const items
+  <button onclick="runCompare()">Compare Final Bills</button>
+  <div id="out"></div>
+  <script>
+    async function runCompare() {
+      const items = document.getElementById('list').value.split('\n').map(s => s.trim()).filter(Boolean);
+      const min_rating = parseFloat(document.getElementById('rating').value) || 4.0;
+      const res = await fetch('/compare', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({items, min_rating})
+      });
+      const data = await res.json();
+      let html = '';
+      for (const [plat, info] of Object.entries(data.platforms)) {
+        html += `<div class="card"><b>${plat.toUpperCase()}</b> — Final Bill: <b>₹${info.bill.final_payable}</b>
+          <br><small>Items: ₹${info.bill.items_subtotal} | Handling: ₹${info.bill.handling_fee} | Delivery: ₹${info.bill.delivery_fee}</small><ul>`;
+        for (const row of info.items) {
+          const brands = row.all_qualifying_brands.map(b => `${b.brand} (${b.pack_size}) ₹${b.price} [${b.rating}★]`).join(', ') || 'No match >= rating';
+          html += `<li><b>${row.query}:</b> ${brands}</li>`;
+        }
+        html += `</ul></div>`;
+      }
+      document.getElementById('out').innerHTML = html;
+    }
+  </script>
+</body>
+</html>
+"""
