@@ -79,7 +79,7 @@ def fetch_bigbasket_items(query: str) -> List[dict]:
         "Referer": "https://www.bigbasket.com/",
     }
     try:
-        resp = cffi_requests.get(url, headers=headers, impersonate="chrome124", timeout=15)
+        resp = cffi_requests.get(url, headers=headers, impersonate="chrome124", timeout=8)
         if resp.status_code != 200:
             print(f"BB STATUS: {resp.status_code} | QUERY: {query}", flush=True)
             return []
@@ -191,29 +191,44 @@ def mobile_ui():
   <textarea id="list" rows="4">1kg sonamasuri rice
 100 gms butter
 100 gms cow ghee</textarea>
-  <button onclick="runCompare()">Compare Final Bills</button>
+  <button id="cmpBtn" type="button" onclick="runCompare()">Compare Final Bills</button>
   <div id="out"></div>
   <script>
     async function runCompare() {
-      const items = document.getElementById('list').value.split('\n').map(s => s.trim()).filter(Boolean);
-      const min_rating = parseFloat(document.getElementById('rating').value) || 4.0;
-      const res = await fetch('/compare', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({items, min_rating})
-      });
-      const data = await res.json();
-      let html = '';
-      for (const [plat, info] of Object.entries(data.platforms)) {
-        html += `<div class="card"><b>${plat.toUpperCase()}</b> — Final Bill: <b>₹${info.bill.final_payable}</b>
-          <br><small>Items: ₹${info.bill.items_subtotal} | Handling: ₹${info.bill.handling_fee} | Delivery: ₹${info.bill.delivery_fee}</small><ul>`;
-        for (const row of info.items) {
-          const brands = row.all_qualifying_brands.map(b => `${b.brand} (${b.pack_size}) ₹${b.price} [${b.rating}★]`).join(', ') || 'No match >= rating';
-          html += `<li><b>${row.query}:</b> ${brands}</li>`;
+      const out = document.getElementById('out');
+      const btn = document.getElementById('cmpBtn');
+      out.innerHTML = '<p>Comparing prices...</p>';
+      btn.disabled = true;
+      try {
+        const items = document.getElementById('list').value.split('\n').map(s => s.trim()).filter(Boolean);
+        const min_rating = parseFloat(document.getElementById('rating').value) || 4.0;
+        const res = await fetch('/compare', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({items, min_rating})
+        });
+        if (!res.ok) {
+          const txt = await res.text();
+          out.innerHTML = `<p>Server error ${res.status}: ${txt}</p>`;
+          return;
         }
-        html += `</ul></div>`;
+        const data = await res.json();
+        let html = '';
+        for (const [plat, info] of Object.entries(data.platforms)) {
+          html += `<div class="card"><b>${plat.toUpperCase()}</b> — Final Bill: <b>₹${info.bill.final_payable}</b>
+            <br><small>Items: ₹${info.bill.items_subtotal} | Handling: ₹${info.bill.handling_fee} | Delivery: ₹${info.bill.delivery_fee}</small><ul>`;
+          for (const row of info.items) {
+            const brands = row.all_qualifying_brands.map(b => `${b.brand} (${b.pack_size}) ₹${b.price} [${b.rating}★]`).join(', ') || 'No match >= rating';
+            html += `<li><b>${row.query}:</b> ${brands}</li>`;
+          }
+          html += `</ul></div>`;
+        }
+        out.innerHTML = html;
+      } catch (err) {
+        out.innerHTML = `<p>Request failed: ${err.message}</p>`;
+      } finally {
+        btn.disabled = false;
       }
-      document.getElementById('out').innerHTML = html;
     }
   </script>
 </body>
