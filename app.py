@@ -82,9 +82,56 @@ def fetch_bigbasket_items(query: str) -> List[dict]:
     try:
         resp = cffi_requests.get(url, headers=headers, impersonate="chrome124", timeout=15)
         if resp.status_code != 200:
-            print(f"BB STATUS: {resp.status_code} | QUERY: {query}")
+            print(f"BB STATUS: {resp.status_code} | QUERY: {query}", flush=True)
             return []
         data = resp.json()
         tabs = data.get("tabs") or []
         if not tabs:
-            print(f"BB STATUS:
+            print(f"BB STATUS: 200 | TABS: 0 | QUERY: {query}", flush=True)
+            return []
+        products = ((tabs[0].get("product_info") or {}).get("products")) or []
+        print(f"BB STATUS: 200 | COUNT: {len(products)} | QUERY: {query}", flush=True)
+
+        items = []
+        for p in products:
+            rec = _extract_bb_record(p)
+            if rec:
+                items.append(rec)
+            for child in (p.get("children") or []):
+                child_rec = _extract_bb_record(child)
+                if child_rec:
+                    items.append(child_rec)
+        return items
+    except Exception as exc:
+        print(f"BB ERROR: {exc} | QUERY: {query}", flush=True)
+        return []
+
+
+def fetch_instamart_items(query: str) -> List[dict]:
+    return []
+
+
+def fetch_platform_items(platform: str, query: str) -> List[dict]:
+    adapters = {
+        "zepto": fetch_zepto_items,
+        "blinkit": fetch_blinkit_items,
+        "jiomart": fetch_jiomart_items,
+        "bigbasket": fetch_bigbasket_items,
+        "instamart": fetch_instamart_items,
+    }
+    fetcher = adapters.get(platform)
+    if not fetcher:
+        return []
+    return fetcher(query)
+
+
+def calculate_final_bill(platform: str, item_subtotal: float) -> dict:
+    rules = PLATFORM_FEES[platform]
+    if item_subtotal <= 0:
+        handling = 0.0
+    elif item_subtotal >= rules["min_order_for_handling"]:
+        handling = rules["handling"]
+    else:
+        handling = 0.0
+
+    delivery = 0.0 if
